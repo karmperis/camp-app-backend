@@ -286,4 +286,29 @@ public class CapabilityRestController {
         capabilityService.softDeleteCapabilityByUuid(uuid);
         return ResponseEntity.noContent().build();
     }
+
+    /**
+     * Retrieves all soft-deleted capabilities sorted by name in ascending order.
+     *
+     * @return HTTP 200 with the capability DTOs, or an empty list if none are found
+     */
+    @Operation(
+            summary = "Get all soft-deleted capabilities",
+            description = "Retrieves all soft-deleted capabilities sorted by name in ascending order."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Soft-deleted capabilities retrieved successfully, or an empty list if none are found",
+            content = @Content(
+                    mediaType = "application/json",
+                    array = @ArraySchema(
+                            schema = @Schema(implementation = CapabilityReadOnlyDTO.class)
+                    )
+            )
+    )
+    @GetMapping("/soft-deleted")
+    public ResponseEntity<List<CapabilityReadOnlyDTO>> getAllSoftDeletedCapabilities() {
+
+        return ResponseEntity.ok(capabilityService.findAllSoftDeletedCapabilities());
+    }
 }
