@@ -10,6 +10,7 @@ import com.karmperis.campapp.dto.ErrorResponseDTO;
 import com.karmperis.campapp.dto.ValidationErrorResponseDTO;
 import com.karmperis.campapp.service.ICapabilityService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -151,5 +153,29 @@ public class CapabilityRestController {
             throws EntityNotFoundException, EntityInvalidArgumentException {
 
         return ResponseEntity.ok(capabilityService.findCapabilityByUuid(uuid));
+    }
+
+    /**
+     * Returns a list of all non-soft-deleted capabilities sorted by name in ascending order.
+     *
+     * @return HTTP 200 with a list of capabilities
+     */
+    @Operation(
+            summary = "Get all capabilities",
+            description = "Returns a list of all non-soft-deleted capabilities sorted by name in ascending order."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Capabilities retrieved successfully, or an empty list if none are found",
+            content = @Content(
+                    mediaType = "application/json",
+                    array = @ArraySchema(
+                            schema = @Schema(implementation = CapabilityReadOnlyDTO.class)
+                    )
+            )
+    )
+    @GetMapping
+    public ResponseEntity<List<CapabilityReadOnlyDTO>> getAllCapabilities() {
+        return ResponseEntity.ok(capabilityService.findAllCapabilities());
     }
 }
