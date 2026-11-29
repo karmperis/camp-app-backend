@@ -16,8 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,5 +59,23 @@ public class RoleRestControllerTest {
                 .andExpect(jsonPath("$.name").value("CUSTOM_EDITOR"));
 
         verify(roleService).saveRole(dto);
+    }
+
+    @Test
+    void createRole_whenNameIsBlank_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/v1/roles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(""" 
+                                {"name": ""}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON
+                ))
+                .andExpect(jsonPath("$.code").value("RoleValidationError"))
+                .andExpect(jsonPath("$.message").value("Invalid role data"))
+                .andExpect(jsonPath("$.errors.name").isNotEmpty());
+
+        verifyNoInteractions(roleService);
     }
 }
