@@ -78,4 +78,24 @@ public class RoleRestControllerTest {
 
         verifyNoInteractions(roleService);
     }
+
+    @Test
+    void createRole_whenJsonIsMalformed_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(post("/api/v1/roles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "CUSTOM_EDITOR" """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON
+                ))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.message").value(
+                        "Request body is missing or contains invalid JSON."
+                ));
+
+        verifyNoInteractions(roleService);
+    }
+
 }
