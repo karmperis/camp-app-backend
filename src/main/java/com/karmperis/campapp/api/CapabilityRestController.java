@@ -1,9 +1,6 @@
 package com.karmperis.campapp.api;
 
-import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
-import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
-import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
-import com.karmperis.campapp.core.exceptions.ValidationException;
+import com.karmperis.campapp.core.exceptions.*;
 import com.karmperis.campapp.dto.*;
 import com.karmperis.campapp.service.ICapabilityService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -235,5 +232,58 @@ public class CapabilityRestController {
 
         CapabilityReadOnlyDTO updatedCapabilityDto = capabilityService.updateCapability(uuid, capabilityEditDTO);
         return ResponseEntity.ok(updatedCapabilityDto);
+    }
+
+    /**
+     * Soft deletes a capability by its UUID.
+     *
+     * @param uuid the UUID of the capability to soft-delete
+     * @return HTTP 204 with no content
+     * @throws EntityNotFoundException        if the capability does not exist or is soft-deleted
+     * @throws EntityInvalidArgumentException if service input validation fails
+     * @throws OperationNotAllowedException   if the capability is assigned to any role, including a soft-deleted role
+     */
+    @Operation(
+            summary = "Soft delete a capability",
+            description = "Marks a non-soft-deleted capability as deleted. "
+                    + "Capabilities assigned to any role, including a soft-deleted role, cannot be deleted."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "204",
+                    description = "Capability successfully soft-deleted",
+                    content = @Content
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid UUID format",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Capability does not exist or is already soft-deleted",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Capability is assigned to a role, including a soft-deleted role",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            )
+    })
+    @DeleteMapping("/{uuid}")
+    public ResponseEntity<Void> deleteCapability(@PathVariable("uuid") UUID uuid)
+            throws EntityNotFoundException, EntityInvalidArgumentException, OperationNotAllowedException {
+
+        capabilityService.softDeleteCapabilityByUuid(uuid);
+        return ResponseEntity.noContent().build();
     }
 }
