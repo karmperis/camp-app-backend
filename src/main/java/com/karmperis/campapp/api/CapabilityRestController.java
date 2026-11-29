@@ -2,6 +2,7 @@ package com.karmperis.campapp.api;
 
 import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
 import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
+import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
 import com.karmperis.campapp.core.exceptions.ValidationException;
 import com.karmperis.campapp.dto.CapabilityInsertDTO;
 import com.karmperis.campapp.dto.CapabilityReadOnlyDTO;
@@ -17,13 +18,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.UUID;
 
 /**
  * REST controller for managing capabilities.
@@ -107,5 +106,50 @@ public class CapabilityRestController {
         return ResponseEntity
                 .created(location)
                 .body(capabilityReadOnlyDTO);
+    }
+
+    /**
+     * Retrieves a non-soft-deleted capability by its UUID.
+     *
+     * @param uuid the UUID of the capability to retrieve
+     * @return a 200 OK response containing the capability DTO
+     * @throws EntityNotFoundException        if the capability does not exist or is soft-deleted
+     * @throws EntityInvalidArgumentException if the UUID is null
+     */
+    @Operation(
+            summary = "Get capability by UUID",
+            description = "Retrieves a non-soft-deleted capability by its UUID."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Capability found",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = CapabilityReadOnlyDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid UUID format",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Capability not found",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            )
+    })
+    @GetMapping("/{uuid}")
+    public ResponseEntity<CapabilityReadOnlyDTO> getCapabilityByUuid(@PathVariable("uuid") UUID uuid)
+            throws EntityNotFoundException, EntityInvalidArgumentException {
+
+        return ResponseEntity.ok(capabilityService.findCapabilityByUuid(uuid));
     }
 }
