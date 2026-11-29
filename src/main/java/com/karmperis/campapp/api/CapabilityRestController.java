@@ -4,10 +4,7 @@ import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
 import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
 import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
 import com.karmperis.campapp.core.exceptions.ValidationException;
-import com.karmperis.campapp.dto.CapabilityInsertDTO;
-import com.karmperis.campapp.dto.CapabilityReadOnlyDTO;
-import com.karmperis.campapp.dto.ErrorResponseDTO;
-import com.karmperis.campapp.dto.ValidationErrorResponseDTO;
+import com.karmperis.campapp.dto.*;
 import com.karmperis.campapp.service.ICapabilityService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -177,5 +174,66 @@ public class CapabilityRestController {
     @GetMapping
     public ResponseEntity<List<CapabilityReadOnlyDTO>> getAllCapabilities() {
         return ResponseEntity.ok(capabilityService.findAllCapabilities());
+    }
+
+    /**
+     * Updates the description of a non-soft-deleted capability by its UUID.
+     *
+     * @param uuid              the UUID of the capability to update
+     * @param capabilityEditDTO the DTO containing the updated description
+     * @param bindingResult     the result of DTO validation
+     * @return HTTP 200 with the updated capability DTO
+     * @throws ValidationException            if DTO validation fails
+     * @throws EntityNotFoundException        if the capability does not exist or is soft-deleted
+     * @throws EntityInvalidArgumentException if service input validation fails
+     */
+    @Operation(
+            summary = "Update an existing capability description",
+            description = "Updates the description of a non-soft-deleted capability by its UUID."
+                    + "The capability name cannot be changed."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Capability description updated successfully",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = CapabilityReadOnlyDTO.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body or input data",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(
+                                    anyOf = {
+                                            ValidationErrorResponseDTO.class,
+                                            ErrorResponseDTO.class
+                                    }
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Capability does not exist or is soft-deleted",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponseDTO.class)
+                    )
+            )
+    })
+    @PutMapping("/{uuid}")
+    public ResponseEntity<CapabilityReadOnlyDTO> updateCapability(@PathVariable("uuid") UUID uuid,
+                                                                  @Valid @RequestBody CapabilityEditDTO capabilityEditDTO,
+                                                                  BindingResult bindingResult)
+            throws ValidationException, EntityNotFoundException, EntityInvalidArgumentException {
+
+        if (bindingResult.hasErrors()) {
+            throw new ValidationException("Capability", "Invalid capability update data", bindingResult);
+        }
+
+        CapabilityReadOnlyDTO updatedCapabilityDto = capabilityService.updateCapability(uuid, capabilityEditDTO);
+        return ResponseEntity.ok(updatedCapabilityDto);
     }
 }
