@@ -1,6 +1,7 @@
 package com.karmperis.campapp.api;
 
 import com.karmperis.campapp.core.ErrorHandler;
+import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
 import com.karmperis.campapp.dto.RoleInsertDTO;
 import com.karmperis.campapp.dto.RoleReadOnlyDTO;
 import com.karmperis.campapp.service.IRoleService;
@@ -113,5 +114,30 @@ public class RoleRestControllerTest {
                 ));
 
         verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void createRole_whenNameAlreadyExists_shouldReturnConflict() throws Exception {
+
+        RoleInsertDTO dto = new RoleInsertDTO("CUSTOM_EDITOR");
+
+        EntityAlreadyExistsException exception = new EntityAlreadyExistsException("Role", "Role with name CUSTOM_EDITOR already exists");
+
+        when(roleService.saveRole(dto)).thenThrow(exception);
+
+        mockMvc.perform(post("/api/v1/roles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "CUSTOM_EDITOR"}"""))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON
+                ))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(
+                        "Role with name CUSTOM_EDITOR already exists"
+                ));
+
+        verify(roleService).saveRole(dto);
     }
 }
