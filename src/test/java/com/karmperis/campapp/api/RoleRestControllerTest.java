@@ -2,7 +2,10 @@ package com.karmperis.campapp.api;
 
 import com.karmperis.campapp.core.ErrorHandler;
 import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
+import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
 import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
+import com.karmperis.campapp.core.exceptions.OperationNotAllowedException;
+import com.karmperis.campapp.dto.RoleEditDTO;
 import com.karmperis.campapp.dto.RoleInsertDTO;
 import com.karmperis.campapp.dto.RoleReadOnlyDTO;
 import com.karmperis.campapp.service.IRoleService;
@@ -21,8 +24,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
@@ -267,5 +269,198 @@ public class RoleRestControllerTest {
                 .andExpect(jsonPath("$", hasSize(0)));
 
         verify(roleService).findAllSoftDeletedRoles();
+    }
+
+    @Test
+    void updateRole_whenDataIsValid_shouldReturnUpdatedRole() throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleEditDTO dto = new RoleEditDTO("UPDATED_EDITOR");
+        RoleReadOnlyDTO updatedRole = new RoleReadOnlyDTO(uuid, "UPDATED_EDITOR");
+
+        when(roleService.updateRole(uuid, dto)).thenReturn(updatedRole);
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.uuid").value(uuid.toString()))
+                .andExpect(jsonPath("$.name").value("UPDATED_EDITOR"));
+
+        verify(roleService).updateRole(uuid, dto);
+    }
+
+    @Test
+    void updateRole_whenNameIsBlank_shouldReturnBadRequest() throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": ""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("RoleValidationError"))
+                .andExpect(jsonPath("$.message").value("Invalid role update data"))
+                .andExpect(jsonPath("$.errors.name").isNotEmpty());
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void updateRole_whenUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", "not-a-uuid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'uuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void updateRole_whenJsonIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "UPDATED_EDITOR"
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.message").value("Request body is missing or contains invalid JSON."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void updateRole_whenRequestBodyIsMissing_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.message").value("Request body is missing or contains invalid JSON."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void updateRole_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleEditDTO dto = new RoleEditDTO("UPDATED_EDITOR");
+        String message = "Role with UUID " + uuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        when(roleService.updateRole(uuid, dto)).thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).updateRole(uuid, dto);
+    }
+
+    @Test
+    void updateRole_whenNameAlreadyExists_shouldReturnConflict()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleEditDTO dto = new RoleEditDTO("UPDATED_EDITOR");
+        String message = "Role with name UPDATED_EDITOR already exists";
+
+        EntityAlreadyExistsException exception = new EntityAlreadyExistsException("Role", message);
+
+        when(roleService.updateRole(uuid, dto)).thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).updateRole(uuid, dto);
+    }
+
+    @Test
+    void updateRole_whenOperationIsNotAllowed_shouldReturnConflict()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleEditDTO dto = new RoleEditDTO("UPDATED_EDITOR");
+        String message = "Built-in roles cannot be renamed.";
+
+        OperationNotAllowedException exception = new OperationNotAllowedException("Role", message);
+
+        when(roleService.updateRole(uuid, dto)).thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).updateRole(uuid, dto);
+    }
+
+    @Test
+    void updateRole_whenServiceRejectsInput_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleEditDTO dto = new RoleEditDTO("UPDATED_EDITOR");
+        String message = "Invalid role update data";
+
+        EntityInvalidArgumentException exception = new EntityInvalidArgumentException("Role", message);
+
+        when(roleService.updateRole(uuid, dto)).thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/roles/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "UPDATED_EDITOR"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).updateRole(uuid, dto);
     }
 }
