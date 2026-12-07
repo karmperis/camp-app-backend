@@ -4,6 +4,7 @@ import com.karmperis.campapp.core.ErrorHandler;
 import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
 import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
 import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
+import com.karmperis.campapp.core.exceptions.OperationNotAllowedException;
 import com.karmperis.campapp.dto.CapabilityEditDTO;
 import com.karmperis.campapp.dto.CapabilityInsertDTO;
 import com.karmperis.campapp.dto.CapabilityReadOnlyDTO;
@@ -454,5 +455,75 @@ public class CapabilityRestControllerTest {
                 .andExpect(jsonPath("$.message").value(message));
 
         verify(capabilityService).updateCapability(uuid, dto);
+    }
+
+    @Test
+    void deleteCapability_whenCapabilityCanBeDeleted_shouldReturnNoContent()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/capabilities/{uuid}", uuid))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(capabilityService).softDeleteCapabilityByUuid(uuid);
+    }
+
+    @Test
+    void deleteCapability_whenUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(delete("/api/v1/capabilities/{uuid}", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'uuid' has an invalid format."));
+
+        verifyNoInteractions(capabilityService);
+    }
+
+    @Test
+    void deleteCapability_whenCapabilityDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String message = "Capability with UUID " + uuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Capability", message);
+
+        doThrow(exception)
+                .when(capabilityService)
+                .softDeleteCapabilityByUuid(uuid);
+
+        mockMvc.perform(delete("/api/v1/capabilities/{uuid}", uuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(capabilityService).softDeleteCapabilityByUuid(uuid);
+    }
+
+    @Test
+    void deleteCapability_whenAssignedToRole_shouldReturnConflict()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String message = "Capabilities assigned to roles cannot be deleted.";
+
+        OperationNotAllowedException exception = new OperationNotAllowedException("Capability", message);
+
+        doThrow(exception)
+                .when(capabilityService)
+                .softDeleteCapabilityByUuid(uuid);
+
+        mockMvc.perform(delete("/api/v1/capabilities/{uuid}", uuid))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(capabilityService).softDeleteCapabilityByUuid(uuid);
     }
 }
