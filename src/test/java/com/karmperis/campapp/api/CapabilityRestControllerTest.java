@@ -2,7 +2,9 @@ package com.karmperis.campapp.api;
 
 import com.karmperis.campapp.core.ErrorHandler;
 import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
+import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
 import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
+import com.karmperis.campapp.dto.CapabilityEditDTO;
 import com.karmperis.campapp.dto.CapabilityInsertDTO;
 import com.karmperis.campapp.dto.CapabilityReadOnlyDTO;
 import com.karmperis.campapp.service.ICapabilityService;
@@ -21,8 +23,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
@@ -299,5 +300,159 @@ public class CapabilityRestControllerTest {
                 .andExpect(jsonPath("$", hasSize(0)));
 
         verify(capabilityService).findAllSoftDeletedCapabilities();
+    }
+
+    @Test
+    void updateCapability_whenDataIsValid_shouldReturnUpdatedCapability()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        CapabilityEditDTO dto = new CapabilityEditDTO("Updated description");
+
+        CapabilityReadOnlyDTO updatedCapability = new CapabilityReadOnlyDTO(uuid, "ROLE_CREATE", "Updated description");
+
+        when(capabilityService.updateCapability(uuid, dto))
+                .thenReturn(updatedCapability);
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "Updated description"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.uuid").value(uuid.toString()))
+                .andExpect(jsonPath("$.name").value("ROLE_CREATE"))
+                .andExpect(jsonPath("$.description").value("Updated description"));
+
+        verify(capabilityService).updateCapability(uuid, dto);
+    }
+
+    @Test
+    void updateCapability_whenDescriptionExceedsMaxLength_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String description = "a".repeat(256);
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "%s"}
+                                """.formatted(description)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("CapabilityValidationError"))
+                .andExpect(jsonPath("$.message").value("Invalid capability update data"))
+                .andExpect(jsonPath("$.errors.description").isNotEmpty());
+
+        verifyNoInteractions(capabilityService);
+    }
+
+    @Test
+    void updateCapability_whenUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", "not-a-uuid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "Updated description"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'uuid' has an invalid format."));
+
+        verifyNoInteractions(capabilityService);
+    }
+
+    @Test
+    void updateCapability_whenJsonIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "Updated description"
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.message").value("Request body is missing or contains invalid JSON."));
+
+        verifyNoInteractions(capabilityService);
+    }
+
+    @Test
+    void updateCapability_whenRequestBodyIsMissing_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.message").value("Request body is missing or contains invalid JSON."
+                ));
+
+        verifyNoInteractions(capabilityService);
+    }
+
+    @Test
+    void updateCapability_whenCapabilityDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        CapabilityEditDTO dto = new CapabilityEditDTO("Updated description");
+
+        String message = "Capability with UUID " + uuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Capability", message);
+
+        when(capabilityService.updateCapability(uuid, dto))
+                .thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "Updated description"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(capabilityService).updateCapability(uuid, dto);
+    }
+
+    @Test
+    void updateCapability_whenServiceRejectsInput_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        CapabilityEditDTO dto = new CapabilityEditDTO("Updated description");
+
+        String message = "Invalid capability update data";
+
+        EntityInvalidArgumentException exception = new EntityInvalidArgumentException("Capability", message);
+
+        when(capabilityService.updateCapability(uuid, dto))
+                .thenThrow(exception);
+
+        mockMvc.perform(put("/api/v1/capabilities/{uuid}", uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description": "Updated description"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(capabilityService).updateCapability(uuid, dto);
     }
 }
