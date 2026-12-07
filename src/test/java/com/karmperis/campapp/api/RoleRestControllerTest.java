@@ -5,6 +5,7 @@ import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
 import com.karmperis.campapp.core.exceptions.EntityInvalidArgumentException;
 import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
 import com.karmperis.campapp.core.exceptions.OperationNotAllowedException;
+import com.karmperis.campapp.dto.CapabilityReadOnlyDTO;
 import com.karmperis.campapp.dto.RoleEditDTO;
 import com.karmperis.campapp.dto.RoleInsertDTO;
 import com.karmperis.campapp.dto.RoleReadOnlyDTO;
@@ -533,5 +534,91 @@ public class RoleRestControllerTest {
                 .andExpect(jsonPath("$.message").value(message));
 
         verify(roleService).softDeleteRoleByUuid(uuid);
+    }
+
+    @Test
+    void getRoleCapabilities_whenCapabilitiesExist_shouldReturnList()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID firstUuid = UUID.randomUUID();
+        UUID secondUuid = UUID.randomUUID();
+
+        List<CapabilityReadOnlyDTO> capabilities = List.of(new CapabilityReadOnlyDTO(
+                        firstUuid, "ROLE_CREATE", "Create roles"),
+                new CapabilityReadOnlyDTO(
+                        secondUuid, "ROLE_READ", "Read roles")
+        );
+
+        when(roleService.findCapabilitiesByRoleUuid(roleUuid))
+                .thenReturn(capabilities);
+
+        mockMvc.perform(get("/api/v1/roles/{roleUuid}/capabilities", roleUuid))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_JSON
+                ))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].uuid").value(firstUuid.toString()))
+                .andExpect(jsonPath("$[0].name").value("ROLE_CREATE"))
+                .andExpect(jsonPath("$[0].description").value("Create roles"))
+                .andExpect(jsonPath("$[1].uuid").value(secondUuid.toString()))
+                .andExpect(jsonPath("$[1].name").value("ROLE_READ"))
+                .andExpect(jsonPath("$[1].description").value("Read roles"));
+
+        verify(roleService).findCapabilitiesByRoleUuid(roleUuid);
+    }
+
+    @Test
+    void getRoleCapabilities_whenNoCapabilitiesExist_shouldReturnEmptyList()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+
+        when(roleService.findCapabilitiesByRoleUuid(roleUuid))
+                .thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/roles/{roleUuid}/capabilities", roleUuid))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        verify(roleService).findCapabilitiesByRoleUuid(roleUuid);
+    }
+
+    @Test
+    void getRoleCapabilities_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        String message = "Role with UUID " + roleUuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        when(roleService.findCapabilitiesByRoleUuid(roleUuid))
+                .thenThrow(exception);
+
+        mockMvc.perform(get("/api/v1/roles/{roleUuid}/capabilities", roleUuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).findCapabilitiesByRoleUuid(roleUuid);
+    }
+
+    @Test
+    void getRoleCapabilities_whenRoleUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(get(
+                        "/api/v1/roles/{roleUuid}/capabilities", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value(
+                        "Parameter 'roleUuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
     }
 }
