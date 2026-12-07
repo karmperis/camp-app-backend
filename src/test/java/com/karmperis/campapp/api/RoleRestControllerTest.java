@@ -621,4 +621,125 @@ public class RoleRestControllerTest {
 
         verifyNoInteractions(roleService);
     }
+
+    @Test
+    void assignCapability_whenAssignmentSucceeds_shouldReturnNoContent()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(roleService).assignCapabilityToRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void assignCapability_whenRoleUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID capabilityUuid = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        "not-a-uuid", capabilityUuid))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'roleUuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void assignCapability_whenCapabilityUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'capabilityUuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void assignCapability_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Role with UUID " + roleUuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .assignCapabilityToRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(post("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).assignCapabilityToRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void assignCapability_whenCapabilityDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Capability with UUID " + capabilityUuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Capability", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .assignCapabilityToRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(post(
+                        "/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid
+                ))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).assignCapabilityToRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void assignCapability_whenAlreadyAssigned_shouldReturnConflict()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Capability with UUID " + capabilityUuid
+                + " is already assigned to role with UUID " + roleUuid;
+
+        EntityAlreadyExistsException exception = new EntityAlreadyExistsException("Capability", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .assignCapabilityToRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(post("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}", roleUuid, capabilityUuid))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).assignCapabilityToRole(roleUuid, capabilityUuid);
+    }
 }
