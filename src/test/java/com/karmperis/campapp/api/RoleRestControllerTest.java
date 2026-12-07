@@ -463,4 +463,75 @@ public class RoleRestControllerTest {
 
         verify(roleService).updateRole(uuid, dto);
     }
+
+    @Test
+    void deleteRole_whenRoleCanBeDeleted_shouldReturnNoContent()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/roles/{uuid}", uuid))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(roleService).softDeleteRoleByUuid(uuid);
+    }
+
+    @Test
+    void deleteRole_whenUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(delete("/api/v1/roles/{uuid}", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value(
+                        "Parameter 'uuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void deleteRole_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String message = "Role with UUID " + uuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .softDeleteRoleByUuid(uuid);
+
+        mockMvc.perform(delete("/api/v1/roles/{uuid}", uuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).softDeleteRoleByUuid(uuid);
+    }
+
+    @Test
+    void deleteRole_whenOperationIsNotAllowed_shouldReturnConflict()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String message = "Built-in roles cannot be deleted.";
+
+        OperationNotAllowedException exception = new OperationNotAllowedException("Role", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .softDeleteRoleByUuid(uuid);
+
+        mockMvc.perform(delete("/api/v1/roles/{uuid}", uuid))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).softDeleteRoleByUuid(uuid);
+    }
 }
