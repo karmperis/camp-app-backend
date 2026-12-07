@@ -742,4 +742,126 @@ public class RoleRestControllerTest {
 
         verify(roleService).assignCapabilityToRole(roleUuid, capabilityUuid);
     }
+
+    @Test
+    void removeCapability_whenRemovalSucceeds_shouldReturnNoContent()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(roleService).removeCapabilityFromRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void removeCapability_whenRoleUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID capabilityUuid = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        "not-a-uuid", capabilityUuid))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value(
+                        "Parameter 'roleUuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void removeCapability_whenCapabilityUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value(
+                        "Parameter 'capabilityUuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void removeCapability_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Role with UUID " + roleUuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .removeCapabilityFromRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).removeCapabilityFromRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void removeCapability_whenCapabilityDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Capability with UUID " + capabilityUuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Capability", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .removeCapabilityFromRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).removeCapabilityFromRole(roleUuid, capabilityUuid);
+    }
+
+    @Test
+    void removeCapability_whenNotAssigned_shouldReturnBadRequest()
+            throws Exception {
+
+        UUID roleUuid = UUID.randomUUID();
+        UUID capabilityUuid = UUID.randomUUID();
+        String message = "Capability with UUID " + capabilityUuid
+                + " is not assigned to role with UUID " + roleUuid;
+
+        EntityInvalidArgumentException exception = new EntityInvalidArgumentException("Capability", message);
+
+        doThrow(exception)
+                .when(roleService)
+                .removeCapabilityFromRole(roleUuid, capabilityUuid);
+
+        mockMvc.perform(delete("/api/v1/roles/{roleUuid}/capabilities/{capabilityUuid}",
+                        roleUuid, capabilityUuid))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).removeCapabilityFromRole(roleUuid, capabilityUuid);
+    }
 }
