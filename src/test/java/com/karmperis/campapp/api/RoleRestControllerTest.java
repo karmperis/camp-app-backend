@@ -2,6 +2,7 @@ package com.karmperis.campapp.api;
 
 import com.karmperis.campapp.core.ErrorHandler;
 import com.karmperis.campapp.core.exceptions.EntityAlreadyExistsException;
+import com.karmperis.campapp.core.exceptions.EntityNotFoundException;
 import com.karmperis.campapp.dto.RoleInsertDTO;
 import com.karmperis.campapp.dto.RoleReadOnlyDTO;
 import com.karmperis.campapp.service.IRoleService;
@@ -15,9 +16,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -139,5 +143,129 @@ public class RoleRestControllerTest {
                 ));
 
         verify(roleService).saveRole(dto);
+    }
+
+    @Test
+    void getRoleByUuid_whenRoleExists_shouldReturnRole() throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        RoleReadOnlyDTO role = new RoleReadOnlyDTO(uuid, "CUSTOM_EDITOR");
+
+        when(roleService.findRoleByUuid(uuid)).thenReturn(role);
+
+        mockMvc.perform(get("/api/v1/roles/{uuid}", uuid))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.uuid").value(uuid.toString()))
+                .andExpect(jsonPath("$.name").value("CUSTOM_EDITOR"));
+
+        verify(roleService).findRoleByUuid(uuid);
+    }
+
+    @Test
+    void getRoleByUuid_whenRoleDoesNotExist_shouldReturnNotFound()
+            throws Exception {
+
+        UUID uuid = UUID.randomUUID();
+        String message = "Role with UUID " + uuid + " not found";
+
+        EntityNotFoundException exception = new EntityNotFoundException("Role", message);
+
+        when(roleService.findRoleByUuid(uuid)).thenThrow(exception);
+
+        mockMvc.perform(get("/api/v1/roles/{uuid}", uuid))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(exception.getCode()))
+                .andExpect(jsonPath("$.message").value(message));
+
+        verify(roleService).findRoleByUuid(uuid);
+    }
+
+    @Test
+    void getRoleByUuid_whenUuidIsMalformed_shouldReturnBadRequest()
+            throws Exception {
+
+        mockMvc.perform(get("/api/v1/roles/{uuid}", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.message").value("Parameter 'uuid' has an invalid format."));
+
+        verifyNoInteractions(roleService);
+    }
+
+    @Test
+    void getAllRoles_whenRolesExist_shouldReturnList() throws Exception {
+
+        UUID firstUuid = UUID.randomUUID();
+        UUID secondUuid = UUID.randomUUID();
+
+        List<RoleReadOnlyDTO> roles = List.of(new RoleReadOnlyDTO(firstUuid, "CUSTOM_EDITOR"),
+                new RoleReadOnlyDTO(secondUuid, "CUSTOM_VIEWER"));
+
+        when(roleService.findAllRoles()).thenReturn(roles);
+
+        mockMvc.perform(get("/api/v1/roles"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].uuid").value(firstUuid.toString()))
+                .andExpect(jsonPath("$[0].name").value("CUSTOM_EDITOR"))
+                .andExpect(jsonPath("$[1].uuid").value(secondUuid.toString()))
+                .andExpect(jsonPath("$[1].name").value("CUSTOM_VIEWER"));
+
+        verify(roleService).findAllRoles();
+    }
+
+    @Test
+    void getAllRoles_whenNoRolesExist_shouldReturnEmptyList() throws Exception {
+
+        when(roleService.findAllRoles()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/roles"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        verify(roleService).findAllRoles();
+    }
+
+    @Test
+    void getAllSoftDeletedRoles_whenRolesExist_shouldReturnList()
+            throws Exception {
+
+        UUID firstUuid = UUID.randomUUID();
+        UUID secondUuid = UUID.randomUUID();
+
+        List<RoleReadOnlyDTO> roles = List.of(new RoleReadOnlyDTO(firstUuid, "ARCHIVED_EDITOR"),
+                new RoleReadOnlyDTO(secondUuid, "ARCHIVED_VIEWER"));
+
+        when(roleService.findAllSoftDeletedRoles()).thenReturn(roles);
+
+        mockMvc.perform(get("/api/v1/roles/soft-deleted"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].uuid").value(firstUuid.toString()))
+                .andExpect(jsonPath("$[0].name").value("ARCHIVED_EDITOR"))
+                .andExpect(jsonPath("$[1].uuid").value(secondUuid.toString()))
+                .andExpect(jsonPath("$[1].name").value("ARCHIVED_VIEWER"));
+
+        verify(roleService).findAllSoftDeletedRoles();
+    }
+
+    @Test
+    void getAllSoftDeletedRoles_whenNoRolesExist_shouldReturnEmptyList()
+            throws Exception {
+
+        when(roleService.findAllSoftDeletedRoles()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/roles/soft-deleted"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        verify(roleService).findAllSoftDeletedRoles();
     }
 }
